@@ -85,7 +85,7 @@ jobs:
           cat << 'CTRLEOF' > deb-stage/DEBIAN/control
           Package: com.apple.mobile.mobilehousearrest.3105
           Name: 3105 (RootHide)
-          Version: 2.0-jbfix2
+          Version: 2.0-jbfix3
           Architecture: iphoneos-arm64e
           Description: 3105 patched for Dopamine RootHide with unsandboxed entitlements (skips kexploit to prevent reboot).
           Maintainer: huyfefe368-source

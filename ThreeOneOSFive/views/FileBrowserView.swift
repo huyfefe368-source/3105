@@ -1176,7 +1176,7 @@ struct FileBrowserView: View {
         let path = currentPath
         let targetBundleID = bundleID
         DispatchQueue.global(qos: .userInitiated).async {
-            if shouldGrant {
+            if shouldGrant && !FileManager.default.isReadableFile(atPath: path) {
                 var handle: Int64 = -1
                 if ContainerAccessPolicy.shouldAttemptMCM(bundleID: targetBundleID),
                    let targetBundleID {

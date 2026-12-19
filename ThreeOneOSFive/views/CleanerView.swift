@@ -483,12 +483,17 @@ struct CleanerView: View {
                         ContainerPresentationPolicy.shouldShow(bundleID: $0)
                     },
                     activateContainer: { application in
-                    var activationError: NSString?
+                        if !application.containerPath.isEmpty,
+                           ContainerStore.isApplicationContainerPath(application.containerPath),
+                           FileManager.default.isReadableFile(atPath: application.containerPath) {
+                            return application.containerPath
+                        }
+                        var activationError: NSString?
                         return MCMActivateContainerPath(
-                        2,
+                            2,
                             application.bundleID,
-                        false,
-                        &activationError
+                            false,
+                            &activationError
                         )
                     },
                     isValidContainerPath: ContainerStore.isApplicationContainerPath,
