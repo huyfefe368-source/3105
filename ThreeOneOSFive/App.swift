@@ -143,8 +143,20 @@ class AppState: ObservableObject {
         )
         guard applicable else { return }
 
+        if KernelExploit.isJailbroken() {
+            if !exploitStatus.isSuccess {
+                exploitStatus = .success(method: "jailbreak")
+                log("app: jailbreak environment detected; skipping kernel exploit")
+            }
+            return
+        }
+
         refreshKernelExploitStatus()
-        maybeAutoRunKernelExploit()
+        // On iOS 17-18 (e.g. devices that may use Dopamine/roothide with jailbreak hiding),
+        // never auto-run kexploit on launch; keep it opt-in so opening the app cannot panic/reboot.
+        if KernelExploit.requiresSandboxEscape {
+            maybeAutoRunKernelExploit()
+        }
     }
 
     private func maybeAutoRunKernelExploit() {
@@ -176,6 +188,13 @@ class AppState: ObservableObject {
     }
 
     func runKernelExploitIfNeeded() {
+        if KernelExploit.isJailbroken() {
+            if !exploitStatus.isSuccess {
+                exploitStatus = .success(method: "jailbreak")
+                log("app: jailbreak environment detected; refusing to run kernel exploit")
+            }
+            return
+        }
         refreshKernelExploitStatus()
         guard !kernelExploitRunning,
               !exploitStatus.isSuccess,
