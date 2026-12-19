@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-latest
@@ -12,21 +15,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: List Xcode schemes
-        run: |
-          xcodebuild -version
-          xcodebuild -list -project ThreeOneOSFive.xcodeproj
-
       - name: Build unsigned app
         run: |
           set -o pipefail
-          SCHEME=$(xcodebuild -list -json -project ThreeOneOSFive.xcodeproj | python3 -c 'import sys,json; d=json.load(sys.stdin)["project"]; print(d["schemes"][0] if d.get("schemes") else d["targets"][0])')
-          echo "Building scheme/target: $SCHEME"
           xcodebuild \
             -project ThreeOneOSFive.xcodeproj \
-            -target "$SCHEME" \
+            -scheme "3105" \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -50,3 +47,14 @@ jobs:
         with:
           name: 3105-jb-fix-unsigned-ipa
           path: 3105-jb-fix-unsigned.ipa
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v2.0-jb-fix"
+          gh release delete "$TAG" -y || true
+          git push origin ":refs/tags/$TAG" || true
+          gh release create "$TAG" 3105-jb-fix-unsigned.ipa \
+            --title "3105 v2.0 (Jailbreak / Roothide Fix)" \
+            --notes "Unsigned IPA built from main with jailbreak/roothide detection and auto-kexploit disabled on iOS 17-18 to prevent kernel panic/reboot on launch."
