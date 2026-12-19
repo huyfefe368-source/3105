@@ -1,4 +1,4 @@
-name: Build Unsigned IPA
+name: Build Unsigned IPA & RootHide DEB
 
 on:
   push:
@@ -14,6 +14,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Install ldid and dpkg
+        run: |
+          brew install ldid dpkg
 
       - name: Build unsigned app
         run: |
@@ -42,11 +46,85 @@ jobs:
           zip -qry 3105-jb-fix-unsigned.ipa Payload
           ls -lh 3105-jb-fix-unsigned.ipa
 
-      - name: Upload IPA artifact
+      - name: Package RootHide DEB (unsandboxed with ldid entitlements)
+        run: |
+          APP_PATH=$(find build/DerivedData/Build/Products/Release-iphoneos -maxdepth 2 -name "*.app" -type d | head -1)
+          test -n "$APP_PATH"
+
+          cat << 'ENTEOF' > entitlements.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>platform-application</key>
+              <true/>
+              <key>com.apple.private.security.no-sandbox</key>
+              <true/>
+              <key>com.apple.private.security.storage.AppDataContainers</key>
+              <true/>
+              <key>com.apple.mobile.container_manager.allow-all</key>
+              <true/>
+              <key>com.apple.private.mobileinstall.allowedSPI</key>
+              <array>
+                  <string>Lookup</string>
+                  <string>Browse</string>
+                  <string>LookupSystem</string>
+              </array>
+              <key>com.apple.lsapplicationworkspace.rebuildappdatabases</key>
+              <true/>
+          </dict>
+          </plist>
+          ENTEOF
+
+          rm -rf deb-stage com.apple.mobile.MobileHouseArrest_2.0-jbfix_iphoneos-arm64e.deb
+          mkdir -p deb-stage/DEBIAN deb-stage/Applications
+          cp -R "$APP_PATH" deb-stage/Applications/3105.app
+          ldid -Sentitlements.plist deb-stage/Applications/3105.app/3105
+          chmod 755 deb-stage/Applications/3105.app/3105
+
+          cat << 'CTRLEOF' > deb-stage/DEBIAN/control
+          Package: com.apple.mobile.mobilehousearrest.3105
+          Name: 3105 (RootHide)
+          Version: 2.0-jbfix2
+          Architecture: iphoneos-arm64e
+          Description: 3105 patched for Dopamine RootHide with unsandboxed entitlements (skips kexploit to prevent reboot).
+          Maintainer: huyfefe368-source
+          Author: YangJiiii / huyfefe368-source
+          Section: Utilities
+          Depends: firmware (>= 16.0)
+          CTRLEOF
+
+          cat << 'POSTEOF' > deb-stage/DEBIAN/postinst
+          #!/bin/sh
+          if command -v jbroot >/dev/null 2>&1; then
+            uicache -p "$(jbroot /Applications/3105.app)" >/dev/null 2>&1 || true
+          else
+            uicache -p /Applications/3105.app >/dev/null 2>&1 || true
+          fi
+          exit 0
+          POSTEOF
+
+          cat << 'PRERMEOF' > deb-stage/DEBIAN/postrm
+          #!/bin/sh
+          if command -v jbroot >/dev/null 2>&1; then
+            uicache -u "$(jbroot /Applications/3105.app)" >/dev/null 2>&1 || true
+          else
+            uicache -u /Applications/3105.app >/dev/null 2>&1 || true
+          fi
+          exit 0
+          PRERMEOF
+
+          chmod 755 deb-stage/DEBIAN/postinst deb-stage/DEBIAN/postrm
+          dpkg-deb -Zgzip -b deb-stage com.apple.mobile.MobileHouseArrest_2.0-jbfix_iphoneos-arm64e.deb
+          ls -lh com.apple.mobile.MobileHouseArrest_2.0-jbfix_iphoneos-arm64e.deb
+
+      - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: 3105-jb-fix-unsigned-ipa
-          path: 3105-jb-fix-unsigned.ipa
+          name: 3105-jb-fix-builds
+          path: |
+            3105-jb-fix-unsigned.ipa
+            com.apple.mobile.MobileHouseArrest_2.0-jbfix_iphoneos-arm64e.deb
 
       - name: Publish GitHub Release
         env:
@@ -55,6 +133,8 @@ jobs:
           TAG="v2.0-jb-fix"
           gh release delete "$TAG" -y || true
           git push origin ":refs/tags/$TAG" || true
-          gh release create "$TAG" 3105-jb-fix-unsigned.ipa \
-            --title "3105 v2.0 (Jailbreak / Roothide Fix)" \
-            --notes "Unsigned IPA built from main with jailbreak/roothide detection and auto-kexploit disabled on iOS 17-18 to prevent kernel panic/reboot on launch."
+          gh release create "$TAG" \
+            3105-jb-fix-unsigned.ipa \
+            com.apple.mobile.MobileHouseArrest_2.0-jbfix_iphoneos-arm64e.deb \
+            --title "3105 v2.0 (Jailbreak / RootHide Fix)" \
+            --notes "Includes unsandboxed RootHide .deb (iphoneos-arm64e, signed with ldid no-sandbox entitlements) and unsigned .ipa. Skips kexploit on jailbroken / iOS 17-18 devices and resolves target app containers via LSApplicationWorkspace."

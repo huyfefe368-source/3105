@@ -103,6 +103,18 @@ enum ContainerStore {
         let detail = lookupError.map(String.init) ?? "unavailable"
         log("patch: MHA-C2 could not resolve \(bundleID), detail=\(detail)")
 
+        // Fast fallback for unsandboxed / jailbroken installs: LSApplicationWorkspace
+        // already exposes the data container path for every installed app.
+        if let raw = installedAppInfo() as? [String: [String: Any]],
+           let info = raw[bundleID],
+           let lsPath = info["container"] as? String,
+           isApplicationContainerPath(lsPath),
+           FileManager.default.isReadableFile(atPath: lsPath) {
+            let canonical = ContainerDiscoveryMerger.canonicalPath(lsPath)
+            log("patch: LSApplicationWorkspace resolved \(bundleID) -> \(canonical)")
+            return canonical
+        }
+
         // Fallback for iOS builds where MCM refuses to hand out sandbox
         // tokens (e.g. iOS 18.1.x): scan the app-data root with the inode
         // walk and read each container's MCM metadata plist directly. The
